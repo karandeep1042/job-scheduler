@@ -50,6 +50,35 @@ class JobQueue {
         };
     }
 
+    async reclaimPending(
+        client,
+        consumerName,
+        minIdleTime = 30000,
+        cursor = "0-0"
+    ) {
+        const result = await client.xAutoClaim(
+            this.streamKey,
+            this.groupName,
+            consumerName,
+            minIdleTime,
+            cursor,
+            {
+                COUNT: 1
+            }
+        );
+
+        return {
+            nextCursor: result.nextId,
+
+            messages: (result.messages || [])
+                .filter(message => message?.message?.jobId)
+                .map(message => ({
+                    messageId: message.id,
+                    jobId: message.message.jobId
+                }))
+        };
+    }
+
     async acknowledge(messageId) {
         return await redisClient.xAck(
             this.streamKey,

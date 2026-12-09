@@ -1,26 +1,20 @@
-import Job from '../models/Job.js';
-import { executeHttpRequest } from '../executors/executor.js';
+import Job from "../models/Job.js";
 
-export async function processJob(jobId) {
+import {
+    executeHttpRequest
+} from "../executors/executor.js";
 
-    // Atomically claim a queued job
-    const job = await Job.findOneAndUpdate(
-        {
-            _id: jobId,
-            status: "queued"
-        },
-        {
-            $set: {
-                status: "running",
-                startedAt: new Date()
-            }
-        },
-        {
-            returnDocument: "after"
-        }
-    );
+import {
+    claimJob
+} from "./jobLease.js";
+
+export async function processJob(jobId, workerId) {
+
+    // Atomically acquire execution lease
+    const job = await claimJob(jobId, workerId);
 
     if (!job) {
+
         const existingJob = await Job.findById(jobId);
 
         if (!existingJob) {
@@ -46,12 +40,23 @@ export async function processJob(jobId) {
         };
     }
 
-    console.log(`[Worker] Processing ${jobId}`);
+    console.log(
+        `[Worker ${workerId}] Processing ${jobId}`
+    );
+
+    console.log(
+        `[Worker ${workerId}] Attempt: ${job.attemptCount}`
+    );
+
+    console.log(
+        `[Worker ${workerId}] Lease expires: ${job.leaseExpiresAt}`
+    );
 
     let status;
     let result;
 
     try {
+
         const response = await executeHttpRequest(
             job.execution
         );
@@ -63,6 +68,7 @@ export async function processJob(jobId) {
         };
 
     } catch (error) {
+
         status = "failed";
 
         result = {
@@ -72,17 +78,36 @@ export async function processJob(jobId) {
     }
 
     const completedAt = new Date();
-    const startedAt = job.startedAt ? new Date(job.startedAt) : completedAt;
-    const runAt = job.runAt ? new Date(job.runAt) : completedAt;
 
-    const schedulingDelay = startedAt.getTime() - runAt.getTime();
-    const processingDuration = completedAt.getTime() - startedAt.getTime();
-    const totalLatency = completedAt.getTime() - runAt.getTime();
+    const startedAt = job.startedAt
+        ? new Date(job.startedAt)
+        : completedAt;
+
+    const runAt = job.runAt
+        ? new Date(job.runAt)
+        : completedAt;
+
+    const schedulingDelay =
+        startedAt.getTime() - runAt.getTime();
+
+    const processingDuration =
+        completedAt.getTime() - startedAt.getTime();
+
+    const totalLatency =
+        completedAt.getTime() - runAt.getTime();
 
     const updateResult = await Job.updateOne(
         {
             _id: jobId,
-            status: "running"
+
+            status: "running",
+
+            workerId,
+
+            leaseExpiresAt: {
+                $eq: job.leaseExpiresAt,
+                $gt: new Date()
+            }
         },
         {
             $set: {
@@ -91,23 +116,34 @@ export async function processJob(jobId) {
                 completedAt,
                 schedulingDelay,
                 processingDuration,
-                totalLatency
+                totalLatency,
+
+                leaseExpiresAt: null
             }
         }
     );
 
     if (updateResult.matchedCount !== 1) {
+
+        console.warn(
+            `[Worker ${workerId}] Execution ownership lost`
+        );
+
         return {
             shouldAck: false,
-            reason: "result_not_persisted"
+            reason: "ownership_lost"
         };
     }
 
-    console.log(`[Worker] ${jobId}: ${status} | Delay: ${schedulingDelay}ms | Duration: ${processingDuration}ms | Latency: ${totalLatency}ms`);
+    console.log(
+        `[Worker] ${jobId}: ${status} | ` +
+        `Delay: ${schedulingDelay}ms | ` +
+        `Duration: ${processingDuration}ms | ` +
+        `Latency: ${totalLatency}ms`
+    );
 
     return {
         shouldAck: true,
         reason: status
     };
-
 }

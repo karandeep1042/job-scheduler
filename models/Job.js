@@ -73,6 +73,20 @@ const jobSchema = new mongoose.Schema({
       default: {},
     },
   },
+  workerId: {
+    type: String,
+    default: null,
+  },
+
+  leaseExpiresAt: {
+    type: Date,
+    default: null,
+  },
+
+  attemptCount: {
+    type: Number,
+    default: 0,
+  },
 }, {
   timestamps: true,
 });
@@ -81,6 +95,11 @@ const jobSchema = new mongoose.Schema({
 jobSchema.index({
   status: 1,
   runAt: 1
+});
+
+jobSchema.index({
+    status: 1,
+    leaseExpiresAt: 1
 });
 
 // Compound index for optimal scheduling range queries and sorting

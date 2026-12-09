@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import redisClient from "../config/redis.js";
 import jobQueue from "../queues/jobQueue.js";
 import { processJob } from "./worker.js";
+import { WORKER_CONFIG } from "../config/workerConfig.js";
 
-const CONCURRENCY = 5;
-const POLLING_INTERVAL = 1000;
+const {
+    CONCURRENCY,
+    POLLING_INTERVAL,
+    RECOVERY_MIN_IDLE,
+    RECOVERY_INTERVAL
+} = WORKER_CONFIG;
 
 const INSTANCE_ID = randomUUID();
 
@@ -29,12 +34,47 @@ async function startWorker(workerId) {
 
     console.log(`[Worker ${workerId}] Started`);
 
+    let recoveryCursor = "0-0";
+    let lastRecoveryCheck = 0;
+
     while (true) {
         try {
-            const message = await jobQueue.dequeue(
-                workerClient,
-                consumerName
-            );
+            let message = null;
+
+            const now = Date.now();
+
+            if (
+                now - lastRecoveryCheck >= RECOVERY_INTERVAL
+            ) {
+
+                lastRecoveryCheck = now;
+
+                const recovered = await jobQueue.reclaimPending(
+                    workerClient,
+                    consumerName,
+                    RECOVERY_MIN_IDLE,
+                    recoveryCursor
+                );
+
+                recoveryCursor = recovered.nextCursor;
+
+                if (recovered.messages.length > 0) {
+
+                    message = recovered.messages[0];
+
+                    console.log(
+                        `[Worker ${workerId}] Recovered job:`,
+                        message.jobId
+                    );
+                }
+            }
+
+            if (!message) {
+                message = await jobQueue.dequeue(
+                    workerClient,
+                    consumerName
+                );
+            }
 
             if (!message) {
                 continue;
@@ -46,7 +86,7 @@ async function startWorker(workerId) {
                 `[Worker ${workerId}] Received ${jobId}`
             );
 
-            const result = await processJob(jobId);
+            const result = await processJob(jobId, consumerName);
 
             if (result.shouldAck) {
                 await jobQueue.acknowledge(messageId);
