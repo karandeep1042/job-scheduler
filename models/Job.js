@@ -87,6 +87,11 @@ const jobSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+
+  lastHeartbeatAt: {
+    type: Date,
+    default: null,
+  },
 }, {
   timestamps: true,
 });
@@ -98,8 +103,8 @@ jobSchema.index({
 });
 
 jobSchema.index({
-    status: 1,
-    leaseExpiresAt: 1
+  status: 1,
+  leaseExpiresAt: 1
 });
 
 // Compound index for optimal scheduling range queries and sorting
