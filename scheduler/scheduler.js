@@ -1,5 +1,12 @@
 import Job from "../models/Job.js";
 import jobQueue from "../queues/jobQueue.js";
+import {
+    injectFault
+} from "../utils/faultInjector.js";
+
+import {
+    FAULT_POINTS
+} from "../config/faultPoints.js";
 
 const POLLING_INTERVAL = 1000;
 
@@ -49,12 +56,30 @@ export async function startScheduler() {
                 continue;
             }
 
-            
+            injectFault(
+                FAULT_POINTS.AFTER_SCHEDULER_CLAIM,
+                {
+                    jobId: job._id.toString()
+                }
+            );
+
+
             // Add job ID to queue
             const messageId = await jobQueue.enqueue(
                 job._id.toString()
             );
-            
+
+            if (messageId != null) {
+
+                injectFault(
+                    FAULT_POINTS.AFTER_REDIS_PUBLISH,
+                    {
+                        jobId: job._id.toString(),
+                        messageId
+                    }
+                );
+            }
+
             console.log(
                 `[Scheduler] Published job ${job._id}`
             );

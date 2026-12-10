@@ -9,6 +9,14 @@ import {
     startHeartbeat
 } from "./jobLease.js";
 
+import {
+    injectFault
+} from "../utils/faultInjector.js";
+
+import {
+    FAULT_POINTS
+} from "../config/faultPoints.js";
+
 export async function processJob(jobId, workerId) {
 
     const job = await claimJob(jobId, workerId);
@@ -40,6 +48,23 @@ export async function processJob(jobId, workerId) {
         };
     }
 
+    const fencingToken = job.fencingToken;
+
+    injectFault(
+        FAULT_POINTS.AFTER_LEASE_CLAIM,
+        {
+            jobId,
+            workerId,
+            fencingToken
+        }
+    );
+
+    console.log(
+        `[Worker ${workerId}] Processing ${jobId} | ` +
+        `Attempt: ${job.attemptCount} | ` +
+        `Token: ${fencingToken}`
+    );
+
     console.log(
         `[Worker ${workerId}] Processing ${jobId}`
     );
@@ -47,7 +72,7 @@ export async function processJob(jobId, workerId) {
     const heartbeat = startHeartbeat(
         jobId,
         workerId,
-        job.attemptCount
+        fencingToken
     );
 
     try {
@@ -76,6 +101,16 @@ export async function processJob(jobId, workerId) {
                 error: error.message
             };
         }
+
+        injectFault(
+            FAULT_POINTS.AFTER_HTTP_EXECUTION,
+            {
+                jobId,
+                workerId,
+                fencingToken,
+                status
+            }
+        );
 
         // Check whether heartbeat detected ownership loss
         if (heartbeat.hasLostOwnership()) {
@@ -117,7 +152,7 @@ export async function processJob(jobId, workerId) {
 
                 workerId,
 
-                attemptCount: job.attemptCount,
+                fencingToken,
 
                 leaseExpiresAt: {
                     $gt: new Date()
@@ -138,11 +173,26 @@ export async function processJob(jobId, workerId) {
 
         if (updateResult.matchedCount !== 1) {
 
+            console.warn(
+                `[Worker ${workerId}] Stale ownership: ${jobId} | ` +
+                `Token: ${fencingToken}`
+            );
+
             return {
                 shouldAck: false,
                 reason: "ownership_lost"
             };
         }
+
+        injectFault(
+            FAULT_POINTS.AFTER_RESULT_PERSISTED,
+            {
+                jobId,
+                workerId,
+                fencingToken,
+                status
+            }
+        );
 
         console.log(
             `[Worker] ${jobId}: ${status} | ` +

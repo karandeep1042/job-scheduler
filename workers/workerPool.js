@@ -3,6 +3,8 @@ import redisClient from "../config/redis.js";
 import jobQueue from "../queues/jobQueue.js";
 import { processJob } from "./worker.js";
 import { WORKER_CONFIG } from "../config/workerConfig.js";
+import { injectFault } from "../utils/faultInjector.js";
+import { FAULT_POINTS } from "../config/faultPoints.js";
 
 const {
     CONCURRENCY,
@@ -82,6 +84,15 @@ async function startWorker(workerId) {
 
             const { messageId, jobId } = message;
 
+            injectFault(
+                FAULT_POINTS.AFTER_MESSAGE_RECEIVED,
+                {
+                    jobId,
+                    messageId,
+                    consumerName
+                }
+            );
+
             console.log(
                 `[Worker ${workerId}] Received ${jobId}`
             );
@@ -90,6 +101,14 @@ async function startWorker(workerId) {
 
             if (result.shouldAck) {
                 await jobQueue.acknowledge(messageId);
+                injectFault(
+                    FAULT_POINTS.AFTER_ACK,
+                    {
+                        jobId,
+                        messageId,
+                        consumerName
+                    }
+                );
                 console.log(
                     `[${consumerName}] ACK: ${messageId}`
                 );

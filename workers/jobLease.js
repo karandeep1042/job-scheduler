@@ -22,6 +22,7 @@ export async function claimJob(jobId, workerId) {
                 },
                 {
                     status: "running",
+
                     leaseExpiresAt: {
                         $lte: now
                     }
@@ -38,7 +39,8 @@ export async function claimJob(jobId, workerId) {
             },
 
             $inc: {
-                attemptCount: 1
+                attemptCount: 1,
+                fencingToken: 1
             }
         },
         {
@@ -50,7 +52,7 @@ export async function claimJob(jobId, workerId) {
 export async function renewLease(
     jobId,
     workerId,
-    attemptCount
+    fencingToken
 ) {
 
     const now = new Date();
@@ -67,7 +69,7 @@ export async function renewLease(
 
             workerId,
 
-            attemptCount,
+            fencingToken,
 
             leaseExpiresAt: {
                 $gt: now
@@ -87,7 +89,7 @@ export async function renewLease(
 export function startHeartbeat(
     jobId,
     workerId,
-    attemptCount
+    fencingToken
 ) {
 
     let timer;
@@ -107,7 +109,7 @@ export function startHeartbeat(
             const renewed = await renewLease(
                 jobId,
                 workerId,
-                attemptCount
+                fencingToken
             );
 
             if (!renewed) {
@@ -123,7 +125,8 @@ export function startHeartbeat(
             }
 
             console.log(
-                `[Heartbeat] Lease renewed: ${jobId}`
+                `[Heartbeat] Lease renewed: ${jobId} | ` +
+                `Token: ${fencingToken}`
             );
 
         } catch (error) {

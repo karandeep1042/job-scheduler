@@ -92,6 +92,11 @@ const jobSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+
+  fencingToken: {
+    type: Number,
+    default: 0,
+  },
 }, {
   timestamps: true,
 });
