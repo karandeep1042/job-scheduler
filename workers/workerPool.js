@@ -100,17 +100,24 @@ async function startWorker(workerId) {
             const result = await processJob(jobId, consumerName);
 
             if (result.shouldAck) {
-                await jobQueue.acknowledge(messageId);
+                const { acknowledged, deleted } =
+                    await jobQueue.acknowledge(messageId);
+
+                console.log(
+                    `[${consumerName}] Message: ${messageId} | ` +
+                    `ACK: ${acknowledged} | ` +
+                    `Deleted: ${deleted}`
+                );
+
                 injectFault(
                     FAULT_POINTS.AFTER_ACK,
                     {
                         jobId,
                         messageId,
-                        consumerName
+                        consumerName,
+                        acknowledged,
+                        deleted
                     }
-                );
-                console.log(
-                    `[${consumerName}] ACK: ${messageId}`
                 );
             } else {
                 console.warn(

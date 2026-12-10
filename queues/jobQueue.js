@@ -2,6 +2,9 @@ import redisClient, {
     STREAM_KEY,
     GROUP_NAME
 } from "../config/redis.js";
+import {
+    ACKNOWLEDGE_AND_DELETE_SCRIPT
+} from "./scripts/acknowledgeAndDelete.js";
 
 class JobQueue {
     constructor(maxSize = 100) {
@@ -80,11 +83,35 @@ class JobQueue {
     }
 
     async acknowledge(messageId) {
-        return await redisClient.xAck(
-            this.streamKey,
-            this.groupName,
-            messageId
+
+        const result = await redisClient.eval(
+            ACKNOWLEDGE_AND_DELETE_SCRIPT,
+            {
+                keys: [
+                    this.streamKey
+                ],
+
+                arguments: [
+                    this.groupName,
+                    messageId
+                ]
+            }
         );
+
+        const [acknowledged, deleted] = result;
+
+        if (acknowledged === 1 && deleted === 0) {
+
+            console.warn(
+                `[Job Queue] Acknowledged message ` +
+                `${messageId}, but payload was already missing`
+            );
+        }
+
+        return {
+            acknowledged,
+            deleted
+        };
     }
 
     async getQueueStats() {
