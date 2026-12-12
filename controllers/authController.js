@@ -28,14 +28,19 @@ function issueToken(user, rememberMe) {
   return { token, maxAge };
 }
 
-function setAuthCookie(res, token, maxAge) {
-  res.cookie(COOKIE_NAME, token, {
+function authCookieOptions() {
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
     path: '/',
-  });
+  };
+}
+
+function setAuthCookie(res, token, maxAge) {
+  res.cookie(COOKIE_NAME, token, { ...authCookieOptions(), maxAge });
 }
 
 export async function register(req, res, next) {
@@ -115,12 +120,7 @@ export async function login(req, res, next) {
 }
 
 export function logout(req, res) {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-  });
+  res.clearCookie(COOKIE_NAME, authCookieOptions());
   res.json({ success: true, message: 'You have been signed out.' });
 }
 
