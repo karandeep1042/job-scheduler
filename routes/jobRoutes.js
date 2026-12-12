@@ -1,13 +1,25 @@
 import express from 'express';
-import { createJob, getJobs } from '../controllers/jobController.js';
+import authenticate from '../middleware/authenticate.js';
+import {
+  cancelJob,
+  createJob,
+  deleteJob,
+  getDashboard,
+  getJobs,
+  retryJob,
+  updateJob,
+} from '../controllers/jobController.js';
 
 const router = express.Router();
 
-// Route: /jobs/create-job
+router.use(authenticate);
+router.get('/dashboard', getDashboard);
 router.post('/create-job', createJob);
-
-// Route: /jobs (Retrieve jobs)
 router.get('/', getJobs);
+router.patch('/:id/cancel', cancelJob);
+router.post('/:id/retry', retryJob);
+router.patch('/:id', updateJob);
+router.delete('/:id', deleteJob);
 
 export default router;
 

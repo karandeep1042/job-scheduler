@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
 const jobSchema = new mongoose.Schema({
+  ownerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    index: true,
+  },
   job_name: {
     type: String,
     required: [true, 'Job name is required'],
@@ -19,7 +24,7 @@ const jobSchema = new mongoose.Schema({
     type: String,
     default: 'queued',
     index: true,
-    enum: ['queued', 'scheduled', 'running', 'completed', 'failed'],
+    enum: ['queued', 'scheduled', 'running', 'completed', 'failed', 'cancelled'],
   },
   queued_at: {
     type: Date,
@@ -114,6 +119,7 @@ jobSchema.index({
 
 // Compound index for optimal scheduling range queries and sorting
 jobSchema.index({ runAt: 1, job_name: 1 });
+jobSchema.index({ ownerId: 1, createdAt: -1 });
 
 const Job = mongoose.model('Job', jobSchema);
 
